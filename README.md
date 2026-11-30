@@ -7,7 +7,7 @@ extraction, and transfer syntax transcoding.
 
 ## Features
 
-- **ImageBrush**: Apply redaction areas to DICOM images
+- **ImageBrush**: Apply redaction areas to DICOM images and overlays
 - **ImageReader**: Extract technical metadata and specific frames
 - **ImageTranscoder**: Transcode DICOM files between transfer syntaxes (pack/unpack)
 - **Utils**: Utility functions for DICOM tag manipulation
@@ -85,6 +85,14 @@ await brush.apply();
 // Get the modified DICOM dictionary
 const redactedDicom = brush.getDicomDict();
 ```
+
+Redaction areas are also applied to separate DICOM overlay planes. To remove all standard overlay groups without applying an image redaction, use the static helper:
+
+```typescript
+const dicomWithoutOverlays = ImageBrush.removeOverlays(dicomDict);
+```
+
+Embedded overlays are cleared from native pixel data before their metadata is deleted. Removal throws if the embedded bits cannot be safely cleared.
 
 ### Reading image information
 

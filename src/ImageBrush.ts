@@ -1,5 +1,5 @@
-import ImageReader from './ImageReader';
-import Utils, {
+import DataUtils from './DataUtils';
+import DicomUtils, {
     BITS_STORED,
     EXPLICIT_VR_LITTLE_ENDIAN,
     HIGH_BIT,
@@ -7,11 +7,13 @@ import Utils, {
     PIXEL_DATA,
     PLANAR_CONFIGURATION,
     TRANSFER_SYNTAX_UID,
-} from './Utils';
+} from './DicomUtils';
+import ImageOverlayBrush from './ImageOverlayBrush';
+import ImageReader from './ImageReader';
 
 import codecs from 'dcmjs-codecs';
 
-import type { ImageInfo, PixelDataTypedArray, RedactionArea } from '../types';
+import type {ImageInfo, PixelDataTypedArray, ProcessRedaction, RedactionArea} from '../types';
 import type { DicomDict } from '../types/@types/dcmjs';
 
 const { Transcoder, constants } = codecs;
@@ -29,39 +31,6 @@ interface EncodedPixelModule {
     PlanarConfiguration?: number;
 }
 
-function toArrayBuffer(frame: ArrayBuffer | Uint8Array) {
-    if (frame instanceof ArrayBuffer) {
-        return frame;
-    }
-
-    if (
-        frame.byteOffset === 0 &&
-        frame.byteLength === frame.buffer.byteLength
-    ) {
-        return frame.buffer as ArrayBuffer;
-    }
-
-    return frame;
-}
-
-function toOwnedArrayBuffer(frame: ArrayBuffer | Uint8Array): ArrayBuffer {
-    if (frame instanceof ArrayBuffer) {
-        return frame;
-    }
-
-    if (
-        frame.byteOffset === 0 &&
-        frame.byteLength === frame.buffer.byteLength
-    ) {
-        return frame.buffer as ArrayBuffer;
-    }
-
-    return frame.buffer.slice(
-        frame.byteOffset,
-        frame.byteOffset + frame.byteLength,
-    ) as ArrayBuffer;
-}
-
 class ImageBrush {
     private readonly dicomDict: DicomDict;
     private imageInfo: ImageInfo;
@@ -70,7 +39,11 @@ class ImageBrush {
 
     private locked: boolean;
 
-    public constructor(dicomDict: DicomDict) {
+    public constructor(
+        dicomDict: DicomDict,
+        redactions?: RedactionArea | RedactionArea[],
+    ) {
+        this.locked = false;
         this.dicomDict = dicomDict;
 
         if (!ImageReader.isNativeTransferSyntax(this.dicomDict)) {
@@ -80,8 +53,9 @@ class ImageBrush {
         this.imageInfo = ImageReader.readImageInfo(this.dicomDict);
 
         this.redactions = [];
-
-        this.locked = false;
+        if (redactions) {
+            this.addRedactionArea(redactions);
+        }
     }
 
     public addRedactionArea(redactions: RedactionArea | RedactionArea[]): void {
@@ -104,6 +78,7 @@ class ImageBrush {
 
         this.locked = true;
         this._applyPixelDataRedaction();
+        this._applyOverlayRedaction();
     }
 
     public getDicomDict(): DicomDict {
@@ -112,6 +87,27 @@ class ImageBrush {
         }
 
         return this.dicomDict;
+    }
+
+    private _applyOverlayRedaction(): void {
+        const redactionAreas = this.redactions.map((redaction) =>
+            this._getPositionValue(
+                redaction,
+                this.imageInfo.rows,
+                this.imageInfo.columns,
+            ),
+        );
+
+        if (redactionAreas.length === 0) {
+            return;
+        }
+
+        const overlayBrush = new ImageOverlayBrush(
+            this.dicomDict,
+            this.imageInfo,
+            redactionAreas,
+        );
+        overlayBrush.apply();
     }
 
     private _applyPixelDataRedaction(): void {
@@ -183,7 +179,7 @@ class ImageBrush {
                 {
                     ...sourcePixelModule,
                     NumberOfFrames: 1,
-                    PixelData: frameFragments.map(toArrayBuffer),
+                    PixelData: frameFragments.map(DataUtils.toArrayBuffer),
                 },
                 this.imageInfo.transferSyntaxUID,
             );
@@ -234,7 +230,7 @@ class ImageBrush {
 
             const encodedElements = encoder.getElements();
             const encodedPixelModule = this._readPixelModule(encodedElements);
-            const encodedFrame = toOwnedArrayBuffer(
+            const encodedFrame = DataUtils.toOwnedArrayBuffer(
                 this._getSinglePixelData(encodedElements.PixelData),
             );
 
@@ -338,7 +334,7 @@ class ImageBrush {
     }
 
     private _getRequiredTagNumber(address: string): number {
-        const value = Utils.getNumberTagValue(this.dicomDict.dict, address);
+        const value = DicomUtils.readNumberValue(this.dicomDict.dict, address);
 
         if (value === null) {
             throw new Error(`Missing required image attribute ${address}.`);
@@ -482,7 +478,7 @@ class ImageBrush {
         redaction: RedactionArea,
         rows: number,
         columns: number,
-    ) {
+    ): ProcessRedaction {
         const { x, y, width, height } = redaction;
 
         const minX = Math.max(0, Math.min(x, x + width - 1));
@@ -490,7 +486,7 @@ class ImageBrush {
         const minY = Math.max(0, Math.min(y, y + height - 1));
         const maxY = Math.min(rows - 1, Math.max(y, y + height - 1));
 
-        return { minX, maxX, minY, maxY };
+        return { minX, maxX, minY, maxY } satisfies ProcessRedaction;
     }
 }
 

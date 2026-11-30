@@ -1,4 +1,5 @@
-import Utils, {
+import DataUtils from './DataUtils';
+import DicomUtils, {
     BITS_ALLOCATED,
     COLUMNS,
     DEFLATED_EXPLICIT_VR_LITTLE_ENDIAN,
@@ -14,7 +15,7 @@ import Utils, {
     ROWS,
     SAMPLES_PER_PIXEL,
     TRANSFER_SYNTAX_UID,
-} from './Utils';
+} from './DicomUtils';
 
 import codecs from 'dcmjs-codecs';
 
@@ -39,7 +40,7 @@ class ImageReader {
 
         const pixelData = dicomDict.dict[PIXEL_DATA];
         if (pixelData && pixelData.Value && pixelData.Value[0]) {
-            this.byteArray = this._toUint8Array(pixelData.Value[0]);
+            this.byteArray = DataUtils.toUint8Array(pixelData.Value[0]);
             this.vr = this.imageInfo.bitsAllocated > 8 ? 'OW' : 'OB';
         } else {
             const floatPixelData = dicomDict.dict[FLOAT_PIXEL_DATA];
@@ -48,7 +49,9 @@ class ImageReader {
                 floatPixelData.Value &&
                 floatPixelData.Value[0]
             ) {
-                this.byteArray = this._toUint8Array(floatPixelData.Value[0]);
+                this.byteArray = DataUtils.toUint8Array(
+                    floatPixelData.Value[0],
+                );
                 this.vr = 'OF';
             } else {
                 throw new Error('Pixel data not found');
@@ -115,23 +118,26 @@ class ImageReader {
         const { dict } = dicomDict;
 
         const transferSyntaxUID = ImageReader.readTransferSyntaxUID(dicomDict);
-        const rows = Utils.getNumberTagValue(dict, ROWS);
-        const columns = Utils.getNumberTagValue(dict, COLUMNS);
-        const bitsAllocated = Utils.getNumberTagValue(dict, BITS_ALLOCATED);
-        const samplesPerPixel = Utils.getNumberTagValue(
+        const rows = DicomUtils.readNumberValue(dict, ROWS);
+        const columns = DicomUtils.readNumberValue(dict, COLUMNS);
+        const bitsAllocated = DicomUtils.readNumberValue(dict, BITS_ALLOCATED);
+        const samplesPerPixel = DicomUtils.readNumberValue(
             dict,
             SAMPLES_PER_PIXEL,
         );
-        const pixelRepresentation = Utils.getNumberTagValue(
+        const pixelRepresentation = DicomUtils.readNumberValue(
             dict,
             PIXEL_REPRESENTATION,
         );
-        const photometricInterpretation = Utils.getStringTagValue(
+        const photometricInterpretation = DicomUtils.readStringValue(
             dict,
             PHOTOMETRIC_INTERPRETATION,
         );
-        const numberOfFrames = Utils.getNumberTagValue(dict, NUMBER_OF_FRAMES);
-        const planarConfiguration = Utils.getNumberTagValue(
+        const numberOfFrames = DicomUtils.readNumberValue(
+            dict,
+            NUMBER_OF_FRAMES,
+        );
+        const planarConfiguration = DicomUtils.readNumberValue(
             dict,
             PLANAR_CONFIGURATION,
         );
@@ -176,7 +182,11 @@ class ImageReader {
 
         const frame = this._extractFrame(index - 1);
 
-        if (this._isNativeLittleOrBigEndian(this.imageInfo.transferSyntaxUID)) {
+        if (
+            DicomUtils.isNativeLittleOrBigEndian(
+                this.imageInfo.transferSyntaxUID,
+            )
+        ) {
             return this._getLittleEndianFramePixelData(frame);
         }
 
@@ -185,26 +195,6 @@ class ImageReader {
 
     public getVR(): 'OB' | 'OF' | 'OW' {
         return this.vr;
-    }
-
-    private _toUint8Array(value: unknown): Uint8Array {
-        if (value instanceof Uint8Array) {
-            return value;
-        }
-
-        if (ArrayBuffer.isView(value)) {
-            return new Uint8Array(
-                value.buffer,
-                value.byteOffset,
-                value.byteLength,
-            );
-        }
-
-        if (value instanceof ArrayBuffer) {
-            return new Uint8Array(value);
-        }
-
-        throw new Error('Invalid pixel data format');
     }
 
     /**
@@ -264,30 +254,6 @@ class ImageReader {
         }
 
         throw new Error('unsupported pixel format');
-    }
-
-    /**
-     * Determines whether the native byte order for the provided transfer syntax UID
-     * is little-endian or big-endian.
-     *
-     * @param transferSyntaxUID The UID of the transfer syntax to check.
-     * @return Returns `true` if the transfer syntax is little-endian, `false` if it is big-endian.
-     * @throws Throws an error if the provided transfer syntax UID is unknown.
-     */
-    private _isNativeLittleOrBigEndian(transferSyntaxUID: string): boolean {
-        if (
-            transferSyntaxUID === IMPLICIT_VR_LITTLE_ENDIAN ||
-            transferSyntaxUID === EXPLICIT_VR_LITTLE_ENDIAN ||
-            transferSyntaxUID === DEFLATED_EXPLICIT_VR_LITTLE_ENDIAN
-        ) {
-            return true;
-        }
-
-        if (transferSyntaxUID === EXPLICIT_VR_BIG_ENDIAN) {
-            return false;
-        }
-
-        throw new Error(`Unknown transfer syntax UID: ${transferSyntaxUID}`);
     }
 
     private _getLittleEndianFramePixelData(

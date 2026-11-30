@@ -1,9 +1,16 @@
+import DataUtils from './DataUtils';
+import DicomUtils from './DicomUtils';
 import ImageBrush from './ImageBrush';
 import ImageReader from './ImageReader';
 import ImageTranscoder from './ImageTranscoder';
-import Utils from './Utils';
 
-export { ImageBrush, ImageReader, ImageTranscoder, Utils };
+export { ImageBrush, ImageReader, ImageTranscoder, DataUtils, DicomUtils };
 
 // noinspection JSUnusedGlobalSymbols
-export default { ImageBrush, ImageTranscoder, ImageReader, Utils };
+export default {
+    ImageBrush,
+    ImageTranscoder,
+    ImageReader,
+    DataUtils,
+    DicomUtils,
+};

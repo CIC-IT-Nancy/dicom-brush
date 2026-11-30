@@ -17,6 +17,13 @@ declare namespace DicomBrush {
         readonly height: number;
     }
 
+    export interface ProcessRedaction {
+        minX: number;
+        maxX: number;
+        minY: number;
+        maxY: number;
+    }
+
     /**
      * Essential information about the DICOM image metadata.
      */
@@ -60,8 +67,12 @@ declare namespace DicomBrush {
          * If the DICOM data is compressed, it will be automatically unpacked.
          *
          * @param dicomDict - The DicomDict instance containing DICOM data.
+         * @param redactions
          */
-        public constructor(dicomDict: DicomDict);
+        public constructor(
+            dicomDict: DicomDict,
+            redactions?: RedactionArea | RedactionArea[],
+        );
 
         /**
          * Adds one or more redaction areas to be applied to the image.
@@ -81,6 +92,33 @@ declare namespace DicomBrush {
          * Returns the DICOM dataset after applying all redactions.
          */
         public getDicomDict(): DicomDict;
+    }
+
+    export class ImageOverlayBrush {
+        public constructor(
+            dicomDict: DicomDict,
+            imageInfo: ImageInfo,
+            redactions?: ProcessRedaction | ProcessRedaction[],
+        );
+
+        /**
+         * Removes all standard overlay groups from a DICOM dataset.
+         * Embedded overlay bits are cleared from native PixelData before their metadata is removed.
+         *
+         * @param dicomDict - The DICOM dataset to update.
+         * @param imageInfo
+         * @returns The updated DICOM dataset.
+         * @throws Error if embedded overlay bits cannot be safely removed.
+         */
+        public static removeOverlays(
+            dicomDict: DicomDict,
+            imageInfo?: ImageInfo,
+        ): DicomDict;
+
+        /**
+         * Applies all added redactions to the pixel data.
+         */
+        public apply(): void;
     }
 
     /**
@@ -214,7 +252,7 @@ declare namespace DicomBrush {
     /**
      * Set of utility functions for DICOM tag manipulation and syntax checking.
      */
-    export const Utils: {
+    export const DicomUtils: {
         /**
          * Retrieves a string value from a specific DICOM tag.
          *
@@ -222,7 +260,11 @@ declare namespace DicomBrush {
          * @param address - The tag address (e.g. '00280004').
          * @returns The tag value as a string, or null if not found or not a string.
          */
-        getStringTagValue: (dict: Dict, address: string) => string | null;
+        getStringTagValue: (
+            dict: Dict,
+            address: string,
+            defaultValue?: string,
+        ) => string | null;
 
         /**
          * Retrieves a numeric value from a specific DICOM tag.
@@ -231,7 +273,37 @@ declare namespace DicomBrush {
          * @param address - The tag address (e.g. '00280010').
          * @returns The tag value as a number, or null if not found or not a valid number.
          */
-        getNumberTagValue: (dict: Dict, address: string) => number | null;
+        getNumberTagValue: (
+            dict: Dict,
+            address: string,
+            defaultValue?: number,
+        ) => number | null;
+
+        /**
+         * Determines whether the native byte order for the provided transfer syntax UID
+         * is little-endian or big-endian.
+         *
+         * @param transferSyntaxUID The UID of the transfer syntax to check.
+         * @return Returns `true` if the transfer syntax is little-endian, `false` if it is big-endian.
+         * @throws Throws an error if the provided transfer syntax UID is unknown.
+         */
+        isNativeLittleOrBigEndian: (transferSyntaxUID: string) => boolean;
+
+        /**
+         * Determines whether the provided transfer syntax UID is big-endian.
+         *
+         * @param transferSyntaxUID The UID of the transfer syntax to check.
+         * @return Returns `true` if the transfer syntax is big-endian, `false` if it is little-endian.
+         * @throws Throws an error if the provided transfer syntax UID is unknown.
+         */
+        isBigEndian: (transferSyntaxUID: string) => boolean;
+    };
+
+    export const DataUtils: {
+        toMutableBytes: (value: unknown) => Uint8Array;
+        toUint8Array: (value: unknown) => Uint8Array;
+        toArrayBuffer: (frame: ArrayBuffer | Uint8Array) => ArrayBuffer;
+        toOwnedArrayBuffer: (frame: ArrayBuffer | Uint8Array) => ArrayBuffer;
     };
 
     /**
@@ -239,9 +311,11 @@ declare namespace DicomBrush {
      */
     const _default: {
         ImageBrush: typeof ImageBrush;
+        ImageOverlayBrush: typeof ImageOverlayBrush;
         ImageTranscoder: typeof ImageTranscoder;
         ImageReader: typeof ImageReader;
-        Utils: typeof Utils;
+        DicomUtils: typeof DicomUtils;
+        DataUtils: typeof DataUtils;
     };
 
     export default _default;
