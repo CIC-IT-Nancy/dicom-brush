@@ -13,7 +13,12 @@ import ImageReader from './ImageReader';
 
 import codecs from 'dcmjs-codecs';
 
-import type {ImageInfo, PixelDataTypedArray, ProcessRedaction, RedactionArea} from '../types';
+import type {
+    ImageInfo,
+    PixelDataTypedArray,
+    ProcessRedaction,
+    RedactionArea,
+} from '../types';
 import type { DicomDict } from '../types/@types/dcmjs';
 
 const { Transcoder, constants } = codecs;

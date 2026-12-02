@@ -1,7 +1,7 @@
 import ImageReader from './ImageReader';
 
 // @ts-expect-error
-import { data } from 'dcmjs';
+import { data } from '@dcmjs-org/dcmjs';
 import codecs from 'dcmjs-codecs';
 
 import type { DicomDict, Dict } from '../types/@types/dcmjs';

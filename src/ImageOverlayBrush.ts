@@ -2,7 +2,7 @@ import DataUtils from './DataUtils';
 import DicomUtils, { PIXEL_DATA } from './DicomUtils';
 import ImageReader from './ImageReader';
 
-import type {ImageInfo, ProcessRedaction} from '../types';
+import type { ImageInfo, ProcessRedaction } from '../types';
 import type { DicomDict } from '../types/@types/dcmjs';
 
 export interface OverlayInfo {
